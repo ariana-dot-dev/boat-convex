@@ -166,6 +166,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -222,6 +223,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -259,6 +261,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -307,6 +310,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -346,6 +350,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               createdBy?: string | null;
               createdById?: string | null;
               degradedSince?: string | null;
+              error?: string | null;
               health?: string;
               healthReason?: string | null;
               id: string;
@@ -384,6 +389,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -423,6 +429,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;
@@ -460,6 +467,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             createdBy?: string | null;
             createdById?: string | null;
             degradedSince?: string | null;
+            error?: string | null;
             health?: string;
             healthReason?: string | null;
             id: string;

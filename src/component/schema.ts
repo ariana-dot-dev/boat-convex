@@ -29,6 +29,8 @@ export const sandboxInfo = v.object({
   createdBy: nullableString,
   createdById: nullableString,
   access: v.optional(v.string()),
+  /** Why Boat stopped, failed or cancelled the sandbox. */
+  error: nullableString,
 });
 
 export default defineSchema({
@@ -38,7 +40,7 @@ export default defineSchema({
     /** Sent as Boat's Idempotency-Key, so a retried create never bills a second sandbox. */
     token: v.string(),
     sandboxId: v.optional(v.string()),
-    /** "creating" until Boat returns an id, then Boat's own state. */
+    /** "creating" until Boat returns an id, then Boat's own state. "cancelled" is terminal: destroy, then create. */
     state: v.string(),
     sandbox: v.optional(sandboxInfo),
     lastError: v.optional(v.string()),

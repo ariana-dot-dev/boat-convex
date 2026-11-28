@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server.js";
+import { STARTING } from "./boat.js";
 import schema, { sandboxInfo } from "./schema.js";
 
 export const sandboxRecord = schema.tables.sandboxes.validator.extend({
@@ -85,13 +86,16 @@ export const reserve = internalMutation({
   },
 });
 
-/** Store Boat's latest view of the sandbox. Linking a new sandbox id is only allowed from "creating". */
+/**
+ * Store Boat's latest view of the sandbox. Linking a new sandbox id is only allowed from "creating".
+ * A cancelled record stays as it is: an answer Boat gave before it cancelled cannot revive it.
+ */
 export const sync = internalMutation({
   args: { id: v.id("sandboxes"), sandbox: sandboxInfo },
   returns: v.union(sandboxRecord, v.null()),
   handler: async (ctx, args) => {
     const record = await ctx.db.get(args.id);
-    if (!record) return null;
+    if (!record || record.state === "cancelled") return record;
     if (record.sandboxId && record.sandboxId !== args.sandbox.id) {
       throw new Error(`Record ${record.key} is linked to ${record.sandboxId}, not ${args.sandbox.id}`);
     }
@@ -99,20 +103,33 @@ export const sync = internalMutation({
       sandboxId: args.sandbox.id,
       state: args.sandbox.state,
       sandbox: args.sandbox,
-      lastError: undefined,
+      // Boat removed a create or fork it could not get a machine for: keep why on the record.
+      lastError: args.sandbox.state === "cancelled" ? (args.sandbox.error ?? "Boat cancelled the sandbox") : undefined,
       updatedAt: Date.now(),
     });
     return (await ctx.db.get(args.id))!;
   },
 });
 
+/**
+ * Record a failed Boat call. A cancelled record keeps Boat's reason. `gone`: Boat answered 404 not_found, so a
+ * start or stop in flight ends. A start was cancelled, and another call read Boat's one-time report. A stop
+ * deleted the sandbox (zero data retention does that) or another client did, so it stays stopped.
+ */
 export const fail = internalMutation({
-  args: { id: v.id("sandboxes"), error: v.string() },
+  args: { id: v.id("sandboxes"), error: v.string(), gone: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (await ctx.db.get(args.id)) {
-      await ctx.db.patch(args.id, { lastError: args.error, updatedAt: Date.now() });
-    }
+    const record = await ctx.db.get(args.id);
+    if (!record || record.state === "cancelled") return null;
+    let state = record.state;
+    if (args.gone && STARTING.has(state)) state = "cancelled";
+    if (args.gone && state === "archiving") state = "archived";
+    await ctx.db.patch(args.id, {
+      state,
+      lastError: state === record.state ? args.error : `Boat no longer has this sandbox (${args.error})`,
+      updatedAt: Date.now(),
+    });
     return null;
   },
 });
