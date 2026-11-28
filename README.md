@@ -101,8 +101,23 @@ Every call names a sandbox by `{ ownerId, key }`.
 `BoatApiError` with status `503` and code `no_ready_machine`: nothing is created, billed or counted, and a retry with the
 same key is safe.
 
-The cached `sandbox` also carries `health` (`ok`/`degraded`, with `healthReason`), `snapshots`, and for organization
-sandboxes `createdBy` and `access` (`owner`/`use`/`view`).
+**`cancelled`** is terminal: Boat could not get a machine for a create or fork and removed it. The record keeps Boat's
+reason in `lastError` and the component stops following it. `get` and `list` show it, and a retried `create`, or a
+retried `fork` into the key, returns it. Every other call on the key except `destroy` throws without calling Boat.
+`destroy` the key, then `create` again.
+
+Boat reports the cancel once, then answers 404 `not_found`. The poll, `refresh`, a retried `create`, `stop`, `resume`
+and `share` handle that answer (each call still throws it):
+
+- a starting sandbox becomes `cancelled`, with `lastError` "Boat no longer has this sandbox (…)";
+- a stopping sandbox becomes `archived` with the same `lastError` (zero data retention deletes it at the stop);
+- a settled record only records the 404 in `lastError`;
+- a 404 with another code, such as from a wrong `BOAT_API_URL`, changes no state and makes `destroy` throw.
+
+Boat also answers `not_found` when your key's account cannot see the sandbox.
+
+The cached `sandbox` also carries `health` (`ok`/`degraded`, with `healthReason`), `snapshots`, `error` (why Boat
+stopped, failed or cancelled it), and for organization sandboxes `createdBy` and `access` (`owner`/`use`/`view`).
 
 ## Multi-tenant safety
 

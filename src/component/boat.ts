@@ -15,7 +15,8 @@ export class BoatApiError extends Error {
 
 export type BoatSandbox = {
   id: string;
-  name: string;
+  /** Absent on a `cancelled` sandbox, which Boat reports with only id, state and error. */
+  name?: string;
   state: string;
   [key: string]: unknown;
 };
@@ -58,15 +59,18 @@ export async function boat<T = Record<string, unknown>>(
 export const sandboxPath = (sandboxId: string, suffix = "") =>
   `/sandboxes/${encodeURIComponent(sandboxId)}${suffix}`;
 
-/** Keep only the fields the schema caches; Boat's payload is extensible and Convex validators are strict. */
-export function summarize(sandbox: BoatSandbox) {
+/**
+ * Keep only the fields the schema caches; Boat's payload is extensible and Convex validators are strict.
+ * `cachedName` stands in for the name Boat leaves out of a `cancelled` sandbox.
+ */
+export function summarize(sandbox: BoatSandbox, cachedName = "") {
   const pick = (key: string) => {
     const value = sandbox[key];
     return typeof value === "string" || value === null ? value : undefined;
   };
   const out: Record<string, unknown> = {
     id: sandbox.id,
-    name: sandbox.name,
+    name: typeof sandbox.name === "string" ? sandbox.name : cachedName,
     state: sandbox.state,
   };
   for (const key of [
@@ -86,6 +90,7 @@ export function summarize(sandbox: BoatSandbox) {
     "createdBy",
     "createdById",
     "access",
+    "error",
   ]) {
     const value = pick(key);
     if (value !== undefined && !((key === "type" || key === "health" || key === "access") && value === null)) {
@@ -117,18 +122,24 @@ export function summarize(sandbox: BoatSandbox) {
     createdBy?: string | null;
     createdById?: string | null;
     access?: string;
+    error?: string | null;
   };
 }
 
+/** States of a create or fork on its way to a machine. Boat cancels one it cannot get a machine for. */
+export const STARTING = new Set(["init", "provisioning", "provisioned", "cloning"]);
+
 /** States a sandbox passes through on its way to a settled one. */
-export const TRANSITIONAL = new Set([
-  "creating",
-  "init",
-  "provisioning",
-  "provisioned",
-  "cloning",
-  "archiving",
-]);
+export const TRANSITIONAL = new Set(["creating", ...STARTING, "archiving"]);
+
+/**
+ * Boat has no such sandbox, or this key's account cannot see it: Boat gives both the same answer. Any other 404,
+ * such as a wrong BOAT_API_URL, says nothing about the sandbox.
+ */
+export function isNotFound(error: unknown) {
+  if (!(error instanceof BoatApiError) || error.status !== 404) return false;
+  return error.code === "not_found" || error.code === "sandbox_not_found";
+}
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 2_000);

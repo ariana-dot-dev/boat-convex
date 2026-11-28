@@ -5,6 +5,7 @@ import {
   boat,
   BoatApiError,
   errorMessage,
+  isNotFound,
   sandboxPath,
   summarize,
   TRANSITIONAL,
@@ -52,13 +53,16 @@ export async function requireLinked(ctx: ActionCtx, ownerId: string, key: string
   const record: SandboxRecord | null = await ctx.runQuery(internal.sandboxes.find, { ownerId, key });
   if (!record) throw new Error(`No Boat sandbox for key ${JSON.stringify(key)}`);
   if (!record.sandboxId) throw new Error(`Boat sandbox ${JSON.stringify(key)} is still being created`);
+  if (record.state === "cancelled") {
+    throw new Error(`Boat sandbox ${JSON.stringify(key)} was cancelled: ${record.lastError}. Destroy it to start over`);
+  }
   return record as Linked;
 }
 
 async function sync(ctx: ActionCtx, record: SandboxRecord, sandbox: BoatSandbox): Promise<PublicRecord> {
   const synced: SandboxRecord | null = await ctx.runMutation(internal.sandboxes.sync, {
     id: record._id,
-    sandbox: summarize(sandbox),
+    sandbox: summarize(sandbox, record.sandbox?.name),
   });
   if (!synced) throw new Error(`Boat sandbox ${JSON.stringify(record.key)} was deleted meanwhile`);
   if (TRANSITIONAL.has(synced.state)) {
@@ -72,7 +76,8 @@ async function tracked<T>(ctx: ActionCtx, record: SandboxRecord, call: () => Pro
   try {
     return await call();
   } catch (error) {
-    await ctx.runMutation(internal.sandboxes.fail, { id: record._id, error: errorMessage(error) });
+    const gone = isNotFound(error);
+    await ctx.runMutation(internal.sandboxes.fail, { id: record._id, error: errorMessage(error), gone });
     throw error;
   }
 }
@@ -114,6 +119,7 @@ async function provision(
     key,
     token: crypto.randomUUID(),
   });
+  if (record.state === "cancelled") return toPublic(record); // Boat removed it and now answers 404
   if (record.sandboxId) {
     const sandboxId = record.sandboxId;
     return await tracked(ctx, record, async () => sync(ctx, record, await getSandbox(sandboxId)));
@@ -222,7 +228,7 @@ export const destroy = action({
             headers: { "X-Ascii-Confirm-Delete": sandboxId },
           });
         } catch (error) {
-          if (!(error instanceof BoatApiError && error.status === 404)) throw error;
+          if (!isNotFound(error)) throw error;
         }
       });
     }
@@ -242,11 +248,13 @@ export const settle = internalAction({
     try {
       const synced: SandboxRecord | null = await ctx.runMutation(internal.sandboxes.sync, {
         id: record._id,
-        sandbox: summarize(await getSandbox(record.sandboxId)),
+        sandbox: summarize(await getSandbox(record.sandboxId), record.sandbox?.name),
       });
       state = synced?.state ?? "gone";
     } catch (error) {
-      await ctx.runMutation(internal.sandboxes.fail, { id: record._id, error: errorMessage(error) });
+      const gone = isNotFound(error);
+      await ctx.runMutation(internal.sandboxes.fail, { id: record._id, error: errorMessage(error), gone });
+      if (gone) return null; // polling cannot bring it back
     }
     if (TRANSITIONAL.has(state) && args.attempt < 120) {
       const delay = args.attempt < 30 ? 2_000 : 10_000;

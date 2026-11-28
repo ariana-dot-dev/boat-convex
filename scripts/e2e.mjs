@@ -24,7 +24,7 @@ async function waitFor(ref, states, timeoutMs = 300_000) {
   for (;;) {
     const record = await client.query(w.status, ref);
     if (record && states.includes(record.state)) return record;
-    if (record?.state === "error") throw new Error(`sandbox errored: ${record.lastError}`);
+    if (record?.state === "error" || record?.state === "cancelled") throw new Error(`sandbox ${record.state}: ${record.lastError}`);
     if (Date.now() > deadline) throw new Error(`timed out in ${record?.state}: ${record?.lastError ?? ""}`);
     await new Promise((r) => setTimeout(r, 1_000));
   }
