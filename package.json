@@ -1,7 +1,7 @@
 {
   "name": "@boatdev/convex",
-  "version": "0.2.0",
-  "description": "Boat cloud sandboxes (full root Linux VMs) as a Convex component: reactive state, retry-safe create, exec, files, preview URLs, coding agents.",
+  "version": "0.3.0",
+  "description": "boat cloud sandboxes (full root Linux VMs) as a Convex component: reactive state, webhooks, retry-safe create and fork, network policies, labels, commands, files, saved snapshots, preview URLs, coding agents.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -63,13 +63,13 @@
     "prepare": "npm run build"
   },
   "peerDependencies": {
-    "convex": "^1.45.0"
+    "convex": "^1.51.1"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@types/node": "^24.3.0",
-    "convex": "^1.45.0",
-    "convex-test": "^0.0.56",
+    "convex": "^1.51.1",
+    "convex-test": "^0.0.76",
     "typescript": "^5.9.2",
     "vitest": "^3.2.4"
   }

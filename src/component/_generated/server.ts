@@ -41,6 +41,7 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly BOAT_API_KEY: string;
   readonly BOAT_API_URL: string | undefined;
+  readonly BOAT_WEBHOOK_SECRET: string | undefined;
 };
 
 /**

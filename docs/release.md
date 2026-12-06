@@ -1,20 +1,20 @@
 # Releasing `@boatdev/convex`
 
-Publish from a maintainer's computer, never from an agent or CI.
+Publish from a maintainer's computer, never from an agent or CI. `package.json` already holds the version to publish.
 
 ```sh
 git checkout main && git pull --ff-only
 npm ci
 npm test
-# Real sandboxes on your Boat account (about 1 minute, all deleted at the end):
-CONVEX_AGENT_MODE=anonymous npx convex init        # first time only
+# Real sandboxes on your boat account (about 2 minutes, all deleted at the end).
+# Put BOAT_API_KEY=boat_... in .env. Use a key with network.write (see README, "Network policy").
+CONVEX_AGENT_MODE=anonymous npx convex dev &       # keep it running; first run asks nothing
 npx convex env set BOAT_API_KEY boat_...           # first time only
-npx convex dev --once && (npx convex dev &) && npm run e2e
-npm run build && npm pack --dry-run
-npm version patch
+npm run build:codegen && npm run e2e               # must end with "E2E PASSED"
+npm pack --dry-run
 npm publish --access public
-git push --follow-tags
+git tag v$(node -p "require('./package.json').version") && git push --tags
 ```
 
-Then list it in the Convex directory: run the preflight at https://www.convex.dev/components/submit/check and
-submit at https://www.convex.dev/components/submit (public repo + npm package required).
+The Convex directory lists the package at https://www.convex.dev/components/boatdev/convex. Check that page after the
+publish.

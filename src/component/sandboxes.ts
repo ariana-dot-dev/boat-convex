@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server.js";
+import { GONE, STARTING } from "./boat.js";
 import schema, { sandboxInfo } from "./schema.js";
 
 export const sandboxRecord = schema.tables.sandboxes.validator.extend({
@@ -25,8 +26,10 @@ export function toPublic(record: Record_): typeof publicRecord.type {
   return rest;
 }
 
+const identity = { ownerId: v.string(), key: v.string() };
+
 export const get = query({
-  args: { ownerId: v.string(), key: v.string() },
+  args: identity,
   returns: v.union(publicRecord, v.null()),
   handler: async (ctx, args) => {
     const record = await ctx.db
@@ -37,21 +40,26 @@ export const get = query({
   },
 });
 
+/** The owner's sandboxes, by key. `labels`: keep only the sandboxes that carry every one of them. */
 export const list = query({
-  args: { ownerId: v.string(), limit: v.optional(v.number()) },
+  args: { ownerId: v.string(), labels: v.optional(v.record(v.string(), v.string())), limit: v.optional(v.number()) },
   returns: v.array(publicRecord),
   handler: async (ctx, args) => {
     const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 100), 500));
-    const records = await ctx.db
+    const wanted = Object.entries(args.labels ?? {});
+    const out = [];
+    for await (const record of ctx.db
       .query("sandboxes")
-      .withIndex("by_owner_key", (q) => q.eq("ownerId", args.ownerId))
-      .take(limit);
-    return records.map(toPublic);
+      .withIndex("by_owner_key", (q) => q.eq("ownerId", args.ownerId))) {
+      if (!wanted.every(([name, value]) => record.sandbox?.labels?.[name] === value)) continue;
+      if (out.push(toPublic(record)) >= limit) break;
+    }
+    return out;
   },
 });
 
 export const find = internalQuery({
-  args: { ownerId: v.string(), key: v.string() },
+  args: identity,
   returns: v.union(sandboxRecord, v.null()),
   handler: async (ctx, args) =>
     await ctx.db
@@ -66,8 +74,18 @@ export const byId = internalQuery({
   handler: async (ctx, args) => await ctx.db.get(args.id),
 });
 
+export const bySandbox = internalQuery({
+  args: { sandboxId: v.string() },
+  returns: v.union(sandboxRecord, v.null()),
+  handler: async (ctx, args) =>
+    await ctx.db
+      .query("sandboxes")
+      .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
+      .first(),
+});
+
 export const reserve = internalMutation({
-  args: { ownerId: v.string(), key: v.string(), token: v.string() },
+  args: { ...identity, token: v.string() },
   returns: sandboxRecord,
   handler: async (ctx, args) => {
     if (!args.ownerId.trim() || !args.key.trim()) throw new Error("ownerId and key must not be empty");
@@ -85,13 +103,16 @@ export const reserve = internalMutation({
   },
 });
 
-/** Store Boat's latest view of the sandbox. Linking a new sandbox id is only allowed from "creating". */
+/**
+ * Store boat's latest view of the sandbox. Linking a new sandbox id is only allowed from "creating".
+ * A record that is gone stays as it is: an answer that boat gave earlier cannot revive it.
+ */
 export const sync = internalMutation({
   args: { id: v.id("sandboxes"), sandbox: sandboxInfo },
   returns: v.union(sandboxRecord, v.null()),
   handler: async (ctx, args) => {
     const record = await ctx.db.get(args.id);
-    if (!record) return null;
+    if (!record || GONE.has(record.state)) return record;
     if (record.sandboxId && record.sandboxId !== args.sandbox.id) {
       throw new Error(`Record ${record.key} is linked to ${record.sandboxId}, not ${args.sandbox.id}`);
     }
@@ -99,20 +120,25 @@ export const sync = internalMutation({
       sandboxId: args.sandbox.id,
       state: args.sandbox.state,
       sandbox: args.sandbox,
-      lastError: undefined,
+      lastError: args.sandbox.state === "cancelled" ? (args.sandbox.error ?? "boat cancelled the sandbox") : undefined,
       updatedAt: Date.now(),
     });
     return (await ctx.db.get(args.id))!;
   },
 });
 
+/**
+ * Record a failed boat call. `gone`: boat answered 404 for the sandbox. A start that boat no longer has was
+ * cancelled; any other sandbox was deleted (by another client, or by zero data retention at its stop).
+ */
 export const fail = internalMutation({
-  args: { id: v.id("sandboxes"), error: v.string() },
+  args: { id: v.id("sandboxes"), error: v.string(), gone: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (await ctx.db.get(args.id)) {
-      await ctx.db.patch(args.id, { lastError: args.error, updatedAt: Date.now() });
-    }
+    const record = await ctx.db.get(args.id);
+    if (!record || GONE.has(record.state)) return null;
+    const state = !args.gone ? record.state : STARTING.has(record.state) ? "cancelled" : "deleted";
+    await ctx.db.patch(args.id, { state, lastError: args.error, updatedAt: Date.now() });
     return null;
   },
 });
