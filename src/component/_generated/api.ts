@@ -8,8 +8,10 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as boat from "../boat.js";
 import type * as exec from "../exec.js";
+import type * as http from "../http.js";
 import type * as lifecycle from "../lifecycle.js";
 import type * as sandboxes from "../sandboxes.js";
 
@@ -21,8 +23,10 @@ import type {
 import { anyApi, componentsGeneric } from "convex/server";
 
 const fullApi: ApiFromModules<{
+  account: typeof account;
   boat: typeof boat;
   exec: typeof exec;
+  http: typeof http;
   lifecycle: typeof lifecycle;
   sandboxes: typeof sandboxes;
 }> = anyApi as any;
